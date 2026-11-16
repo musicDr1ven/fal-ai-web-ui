@@ -1,10 +1,9 @@
-# Spec Delta
+# image-model-catalog Specification
 
 ## Purpose
-
 Maintains a local, queryable catalog of fal image models so the application can offer model discovery, pricing, and persistent selection instead of a hard-coded list.
 
-## ADDED Requirements
+## Requirements
 
 ### Requirement: Catalog contains image-output models only
 The catalog SHALL store only endpoints that declare image output. Endpoints whose discovery data lacks the `output:image` tag — including video, audio, 3D, and training endpoints — MUST NOT be stored as selectable models.
@@ -66,6 +65,10 @@ The system SHALL record a model's price from the structured pricing source when 
 #### Scenario: Pricing unavailable
 - **WHEN** no key is configured or the pricing source rejects the request
 - **THEN** the refresh still succeeds and the model's price falls back to prose text or unknown
+
+#### Scenario: Only selected models are priced
+- **WHEN** structured pricing is available and a refresh or selection change occurs
+- **THEN** prices are refreshed for selected models, and unselected models keep prose pricing or an unknown indicator
 
 ### Requirement: Selection changes persist
 Toggling a model's selection SHALL persist across application restarts, and the stored selection SHALL be the sole source for the Generate tab's model choices.

@@ -8,7 +8,7 @@ export default function handler(req, res) {
   
   try {
     const files = fs.readdirSync(outputDir);
-    const images = files.filter(file => /\.(jpg|jpeg|png)$/i.test(file)); // Only images
+    const images = files.filter(file => /\.(jpg|jpeg|png|webp|avif)$/i.test(file)); // Only images
     res.status(200).json({ images });
   } catch (error) {
     console.error('Error reading outputs directory:', error);

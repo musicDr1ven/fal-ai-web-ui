@@ -8,7 +8,7 @@ The Generate form only offers three hard-coded Flux variants (`app/page.js:177-1
 
 - Add a local SQLite database for image-model metadata: endpoint ID, title, description, category, fine-grained tasks/tags, lab/family/hosting, thumbnail, license, pricing (unit price, unit, currency), selected flag, and timestamps.
 - Add a **Refresh models** API that pages the public fal models catalog, keeps only models whose discovery tags include `output:image`, and upserts them while preserving existing selections. Throttled and resumable on rate limits.
-- Populate pricing from fal's structured pricing API when `FAL_KEY` is present; fall back to the catalog's prose `pricingInfoOverride`; otherwise show no price. No secrets are stored in the database.
+- Populate pricing for selected models from fal's structured pricing API when `FAL_KEY` is present, including a lookup when a model is newly selected; fall back to the catalog's prose `pricingInfoOverride`; otherwise show no price. Unselected models are not priced on refresh because fal tightly rate limits the pricing endpoint. No secrets are stored in the database.
 - Seed the three currently hard-coded models as selected on first initialization so existing behavior is preserved.
 - Add a two-tab layout: **Generate** (existing form) and **Models** (new).
 - Add a Models tab with a refresh button, category filter, text search, scrollable model cards (thumbnail, title, lab, category, price), and a checkbox per card.

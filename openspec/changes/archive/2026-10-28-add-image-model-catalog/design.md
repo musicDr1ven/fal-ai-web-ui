@@ -53,9 +53,11 @@ A model is eligible when `discovery.tags` includes `output:image`. Endpoints who
 
 ### Pricing resolution order
 
-1. Structured: paginate `https://api.fal.ai/v1/models/pricing` with `Authorization: Key ${FAL_KEY}`, map by `endpoint_id`, store `unit_price`, `unit`, `currency`.
+1. Structured: request `https://api.fal.ai/v1/models/pricing` with repeated `endpoint_id` query parameters using `Authorization: Key ${FAL_KEY}`, map by `endpoint_id`, store `unit_price`, `unit`, `currency`. The endpoint rejects requests that omit `endpoint_id` (no bulk cursor mode), returns 404 if any requested endpoint has no price, and is rate limited after a small burst.
 2. Prose fallback: `pricingInfoOverride` is stored as display text with no numeric price.
 3. Unknown: both sources absent; UI shows an explicit unknown indicator.
+
+Because of the rate limit, only previously selected models are priced during a refresh, and selecting a model triggers one lookup for that endpoint. A failed or rate-limited pricing pass leaves existing numeric prices intact and does not fail the refresh. Unselected models keep prose pricing or unknown.
 
 The key is read from the request-time environment only and never written to SQLite or returned to the client.
 
