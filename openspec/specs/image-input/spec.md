@@ -28,7 +28,7 @@ The system SHALL reject files that are not images or that exceed the size limit,
 - **THEN** the upload is rejected and the limit is shown
 
 ### Requirement: Image fields accept upload, URL, previewed image, or none
-For a schema field that expects an image URL, the form SHALL accept an upload, a pasted URL, the image currently shown in the preview pane, or no image when the field is optional, SHALL preview the chosen image source, and MUST validate that a value is present when the field is required.
+For a schema field that expects an image URL, the form SHALL accept an upload, a pasted URL, the previewed image (the image most recently previewed in Image mode), or no image when the field is optional, SHALL preview the chosen image source, and MUST validate that a value is present when the field is required.
 
 #### Scenario: Paste a URL
 - **WHEN** the user pastes an image URL into a required image field
@@ -61,7 +61,7 @@ When an image field is not required, the form SHALL offer a "No image input" cho
 - **THEN** No image input is unavailable and an empty value still blocks submission
 
 ### Requirement: Previewed image is re-hosted before use
-The system SHALL make the previewed image reachable by fal before generation by re-hosting the corresponding local output. If re-hosting fails, the form MUST show the failure and block submission. When no image is being previewed, the option MUST be unavailable and explain why.
+The system SHALL make the previewed image reachable by fal before generation by re-hosting the corresponding local output. The previewed image SHALL be the image most recently previewed in Image mode, so it remains available in Video mode and MUST never be a video. If re-hosting fails, the form MUST show the failure and block submission. When no image has been previewed, the option MUST be unavailable and explain why.
 
 #### Scenario: Re-host succeeds
 - **WHEN** the preview shows a generated output and the user selects it as input
@@ -74,6 +74,10 @@ The system SHALL make the previewed image reachable by fal before generation by 
 #### Scenario: Re-host fails
 - **WHEN** the local output cannot be re-hosted
 - **THEN** an error is shown for that field and submission stays blocked
+
+#### Scenario: Image-to-video uses the image preview
+- **WHEN** the user previews an image in Image mode, switches to Video mode, and chooses the previewed image for an image-to-video model's image field
+- **THEN** that image is re-hosted and used, even though the display panel is showing a video
 
 ### Requirement: Multiple images are supported where declared
 When a model declares an array of images or advertises multiple-image input, the form SHALL allow more than one image and submit them in the field shape the schema expects.
