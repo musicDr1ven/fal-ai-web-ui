@@ -2,6 +2,11 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 
 const PAGE_SIZE = 60;
+const MEDIA_OPTIONS = [
+  { value: "", label: "All" },
+  { value: "image", label: "Image" },
+  { value: "video", label: "Video" },
+];
 
 function formatPrice(model) {
   if (!model.price) return "Price unavailable";
@@ -25,6 +30,8 @@ export default function ModelsTab({ onSelectionChange }) {
   const [refreshing, setRefreshing] = useState(false);
   const [refreshMessage, setRefreshMessage] = useState(null);
   const [error, setError] = useState(null);
+  const [media, setMedia] = useState("");
+  const [mediaCounts, setMediaCounts] = useState({ image: 0, video: 0 });
   const [category, setCategory] = useState("");
   const [queryInput, setQueryInput] = useState("");
   const [query, setQuery] = useState("");
@@ -47,6 +54,7 @@ export default function ModelsTab({ onSelectionChange }) {
         page: String(nextPage),
         pageSize: String(PAGE_SIZE),
       });
+      if (media) params.set("media", media);
       if (category) params.set("category", category);
       if (query) params.set("q", query);
 
@@ -57,6 +65,12 @@ export default function ModelsTab({ onSelectionChange }) {
 
       setItems((current) => (append ? [...current, ...data.items] : data.items));
       setCategories(data.categories || []);
+      // Categories are scoped to the media filter; a category from the other
+      // media type would match nothing, so drop it and reload.
+      if (category && !(data.categories || []).some((entry) => entry.value === category)) {
+        setCategory("");
+      }
+      if (data.mediaCounts) setMediaCounts(data.mediaCounts);
       setTotal(data.total || 0);
       setPage(data.page || nextPage);
       setHasMore(Boolean(data.hasMore));
@@ -69,7 +83,7 @@ export default function ModelsTab({ onSelectionChange }) {
         setLoadingMore(false);
       }
     }
-  }, [category, query]);
+  }, [media, category, query]);
 
   useEffect(() => {
     loadPage(1, false);
@@ -146,7 +160,7 @@ export default function ModelsTab({ onSelectionChange }) {
     }
   };
 
-  const hasFilters = Boolean(category || query);
+  const hasFilters = Boolean(media || category || query);
 
   return (
     <div className="h-full flex flex-col bg-gray-100 shadow-lg rounded-lg p-4">
@@ -154,7 +168,7 @@ export default function ModelsTab({ onSelectionChange }) {
         <div>
           <h2 className="text-2xl font-bold text-gray-800">Models</h2>
           <p className="text-sm text-gray-600">
-            {loading ? "Loading…" : `${total} image model${total === 1 ? "" : "s"} match your filters`}
+            {loading ? "Loading…" : `${total} model${total === 1 ? "" : "s"} match${total === 1 ? "es" : ""} your filters`}
           </p>
         </div>
         <button
@@ -179,6 +193,35 @@ export default function ModelsTab({ onSelectionChange }) {
       )}
 
       <div className="mt-4 flex flex-wrap items-center gap-3">
+        <span id="modelMediaLabel" className="text-sm font-medium text-gray-700">
+          Media
+        </span>
+        <div
+          role="radiogroup"
+          aria-labelledby="modelMediaLabel"
+          className="inline-flex bg-white rounded-lg border border-gray-300 shadow-sm p-0.5"
+        >
+          {MEDIA_OPTIONS.map((option) => {
+            const count = option.value
+              ? mediaCounts[option.value]
+              : mediaCounts.image + mediaCounts.video;
+            return (
+              <button
+                key={option.value || "all"}
+                type="button"
+                role="radio"
+                aria-checked={media === option.value}
+                onClick={() => setMedia(option.value)}
+                className={`px-3 py-1.5 rounded-md text-sm transition-colors ${
+                  media === option.value ? "bg-black text-white" : "text-gray-700 hover:bg-gray-100"
+                }`}
+              >
+                {option.label} <span className="opacity-70">({count})</span>
+              </button>
+            );
+          })}
+        </div>
+
         <label htmlFor="modelCategory" className="text-sm font-medium text-gray-700">
           Category
         </label>
@@ -222,7 +265,7 @@ export default function ModelsTab({ onSelectionChange }) {
             ) : (
               <>
                 <p className="text-lg">No models in the catalog yet.</p>
-                <p className="text-sm mt-1">Click “Refresh models” to import image models from fal.</p>
+                <p className="text-sm mt-1">Click “Refresh models” to import image and video models from fal.</p>
               </>
             )}
           </div>
@@ -261,9 +304,20 @@ export default function ModelsTab({ onSelectionChange }) {
                     )}
 
                     <div className="mt-auto flex items-center justify-between gap-2 pt-2">
-                      <span className="text-[11px] uppercase tracking-wide bg-gray-100 text-gray-700 rounded px-2 py-0.5">
-                        {model.category || "uncategorized"}
-                      </span>
+                      <div className="flex flex-wrap items-center gap-1">
+                        <span
+                          className={`text-[11px] uppercase tracking-wide rounded px-2 py-0.5 ${
+                            model.mediaType === "video"
+                              ? "bg-violet-100 text-violet-800"
+                              : "bg-sky-100 text-sky-800"
+                          }`}
+                        >
+                          {model.mediaType === "video" ? "Video" : "Image"}
+                        </span>
+                        <span className="text-[11px] uppercase tracking-wide bg-gray-100 text-gray-700 rounded px-2 py-0.5">
+                          {model.category || "uncategorized"}
+                        </span>
+                      </div>
                       <span className="text-xs text-gray-700">{formatPrice(model)}</span>
                     </div>
                   </div>

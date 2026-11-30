@@ -100,7 +100,7 @@ export default function ImageField({
 
   const handleRehost = async (id) => {
     if (!previewName) {
-      updateSlot(id, { error: 'No generated image is currently previewed' });
+      updateSlot(id, { error: 'No generated image has been previewed yet' });
       return;
     }
     updateSlot(id, { uploading: true, error: null });
@@ -140,7 +140,7 @@ export default function ImageField({
               >
                 <option value="upload">Upload file</option>
                 <option value="url">Paste URL</option>
-                <option value="preview" disabled={!previewName}>Current preview</option>
+                <option value="preview" disabled={!previewName}>Last previewed image</option>
                 {!field.required && <option value="none">No image</option>}
               </select>
               {field.multiple && slots.length > 1 && (

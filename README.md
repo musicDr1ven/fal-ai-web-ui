@@ -1,6 +1,6 @@
 # fal-ai-web-ui
 
-A versatile and extendable web UI for FAL-AI, designed to seamlessly integrate with any FAL-AI API endpoint. This interface supports models, custom LoRAs, and more, offering an intuitive way to generate AI-based images using FAL-AI.
+A versatile and extendable web UI for FAL-AI, designed to seamlessly integrate with any FAL-AI API endpoint. This interface supports models, custom LoRAs, and more, offering an intuitive way to generate AI-based images and videos using FAL-AI.
 
 ![Hippo](./public/hippo.png)
 
@@ -15,10 +15,11 @@ A versatile and extendable web UI for FAL-AI, designed to seamlessly integrate w
    - [Prompt and Image Generation](#prompt-and-image-generation)
    - [Model Selection](#model-selection)
    - [LoRA Integration](#lora-integration)
-   - [Image History](#image-history)
+   - [Image and Video History](#image-and-video-history)
 5. [API Endpoints](#api-endpoints)
    - [Generate Image API](#generate-image-api)
    - [Get Generated Images API](#get-generated-images-api)
+   - [Get Generated Videos API](#get-generated-videos-api)
 6. [Learn More](#learn-more)
 7. [Deploy on Vercel](#deploy-on-vercel)
 8. [Additional Notes](#additional-notes)
@@ -81,35 +82,45 @@ Open [http://localhost:3000](http://localhost:3000) with your browser to see the
 
 ### Prompt and Image Generation
 
-The web UI allows you to input a prompt to generate images. You can tweak additional parameters like image size, number of inference steps, guidance scale, number of images, and more.
+The web UI allows you to input a prompt to generate images or videos. You can tweak additional parameters like image size, number of inference steps, guidance scale, video duration, resolution, and more.
+
+The Generate tab has an **Image / Video** toggle at the top of the form. Each mode keeps its own model, form values, preview, and history, so you can switch back and forth without losing work. A run in one mode keeps going while you work in the other.
 
 To generate an image:
 
-1. Enter a description in the **Prompt** field.
-2. Adjust the image settings (optional).
-3. Click **Try this prompt →** to generate the image.
+1. Choose **Image** on the toggle.
+2. Enter a description in the **Prompt** field.
+3. Adjust the image settings (optional).
+4. Click **Generate image →**.
 
-The generated image will be displayed in the central panel once the process is complete.
+To generate a video:
+
+1. Choose **Video** on the toggle.
+2. Pick a text-to-video or image-to-video model and enter a prompt.
+3. For image-to-video models, supply the start image: upload a file, paste a URL, or pick **Last previewed image** to animate the image you last viewed in Image mode.
+4. Click **Generate video →**. Video runs often take several minutes. The form shows the elapsed time, and the page must stay open until the run finishes.
+
+The result is displayed in the central panel once the process is complete. Videos play with standard controls (mp4 and webm, and mov where the browser supports it). If a file can't be played, a download link is shown instead. **Open full size** opens the full-size view.
 
 ### Model Selection
 
-The Generate tab's model drop-down is built from the models you select in the **Models** tab. On a fresh install the three original Flux endpoints are selected by default:
+The Generate tab's model drop-down is built from the models you select in the **Models** tab and only lists models for the active mode (image models in Image mode, video models in Video mode). On a fresh install the three original Flux endpoints are selected by default:
 
 - `fal-ai/flux-lora`
 - `fal-ai/flux/dev`
 - `fal-ai/flux-realism`
 
-If no model is selected, generation is disabled until you pick one.
+If no model is selected for the active mode, generation is disabled until you pick one. No video models are selected by default.
 
 ### Model Catalog
 
-The **Models** tab browses the local catalog of fal image models.
+The **Models** tab browses the local catalog of fal image and video models.
 
-1. Click **Refresh models** to import the catalog from `https://fal.ai/api/models`. Only endpoints that declare `output:image` are stored; video, audio, 3D, and training endpoints are skipped.
-2. Filter by category or search by title / endpoint ID.
-3. Check a model's checkbox to add it to the Generate drop-down. Selection is saved immediately and survives restarts.
+1. Click **Refresh models** to import the catalog from `https://fal.ai/api/models`. Endpoints that declare `output:image` or `output:video` are stored (text-to-image, image editing, text-to-video, image-to-video, and so on); audio-only, 3D, and training endpoints are skipped.
+2. Filter by media type (**All / Image / Video**), by category, or search by title / endpoint ID. Each card shows an Image or Video badge.
+3. Check a model's checkbox to add it to the Generate drop-down for its media type. Selection is saved immediately and survives restarts.
 
-The catalog lives in a local SQLite file at `data/models.db` (ignored by git). It is created and seeded on first use; there is no migration step.
+The catalog lives in a local SQLite file at `data/models.db` (ignored by git). It is created and seeded on first use, and columns added by later versions (such as the media type) are migrated automatically on startup. After upgrading to a version with video support, click **Refresh models** once to import the video models.
 
 - Availability: models removed from fal are marked unavailable rather than deleted, and cannot be selected.
 - Pricing: when `FAL_KEY` is set, structured prices are requested from `https://api.fal.ai/v1/models/pricing` for selected models (on refresh and when a model is newly selected). Unselected models use the catalog's prose text or show "Price unavailable", because fal tightly rate limits the pricing endpoint. The key is never stored in the database.
@@ -122,7 +133,7 @@ The Generate form is built from each selected model's fal OpenAPI schema rather 
 - Schemas are fetched lazily from `https://fal.ai/api/openapi/queue/openapi.json` and cached in SQLite for seven days. If a stale refresh fails, the cached copy is used.
 - Enums become selects, booleans become checkboxes, numbers get bounded inputs, and image fields get their own source controls.
 - Required fields and image inputs are visible; optional parameters live under **Advanced**.
-- If a schema uses a construct the renderer cannot represent, the form switches to a raw JSON editor.
+- If a required field uses a construct the renderer cannot represent, the form switches to a raw JSON editor, and a **Raw JSON required** note names the field(s) and type(s) responsible. Unsupported optional fields are left out of the form and the request instead. A **Not shown** note lists each one with its type (for example `keyframes (array of objects)`), and you can still set them through **Edit raw JSON**.
 - Values whose name and type exist on the next model survive a model switch; incompatible values are dropped.
 
 ### Image Inputs
@@ -131,7 +142,7 @@ Image fields accept:
 
 1. an uploaded file (JPEG/PNG/WebP, 8 MB maximum) hosted through fal storage,
 2. a pasted URL,
-3. the image currently shown in the preview pane (re-hosted through fal storage), or
+3. the last previewed image, meaning the image most recently shown in Image mode, re-hosted through fal storage (still available in Video mode for image-to-video models), or
 4. no image at all, when the field is optional.
 
 Array image fields show **Add another image**. Uploads are held by fal storage and are not written into `public/`.
@@ -140,13 +151,13 @@ Array image fields show **Add another image**. Uploads are held by fal storage a
 
 This project allows you to input a custom LoRA (Low-Rank Adaptation) URL, enabling further customization of the AI output. You can set the LoRA URL in the web form, and it will be used during the image generation process.
 
-### Image History
+### Image and Video History
 
-The right sidebar displays the history of generated images. Clicking on any of these images will load them back into the main display area.
+The right sidebar shows the history for the active mode: **Image History** in Image mode and **Video History** in Video mode, newest first. Video entries show a still frame. Clicking an entry loads it back into the main display area. Images are saved in `public/outputs/` and videos in `public/outputs/videos/`.
 
 ## API Endpoints
 
-This project includes API endpoints for generating images and fetching previously generated images.
+This project includes API endpoints for generating images and videos and fetching previously generated outputs.
 
 ### Generate Image API
 
@@ -163,10 +174,13 @@ Body:
 
 `input` is validated against the model's cached schema. Missing required fields, wrong types, out-of-range values, unknown models, and unavailable models are rejected with field-level errors. Fields the model does not declare are dropped, and schema defaults are applied server-side.
 
-Response:
+The same endpoint serves image and video models. The server picks the output handling from the model's media type in the catalog.
+
+Response for an image model:
 
 ```json
 {
+  "media": "image",
   "imageUrl": "/outputs/generated-image-...jpg",
   "images": [
     { "url": "/outputs/...jpg", "sourceUrl": "https://...", "type": "image" }
@@ -177,11 +191,32 @@ Response:
 
 `imageUrl` is the primary output. `images` contains every saved output, including `image`, `mask_image`, and array results. `warnings` reports outputs that could not be saved.
 
+Response for a video model:
+
+```json
+{
+  "media": "video",
+  "videoUrl": "/outputs/videos/generated-video-...mp4",
+  "videos": [
+    { "url": "/outputs/videos/...mp4", "sourceUrl": "https://...", "type": "video" }
+  ],
+  "warnings": []
+}
+```
+
+Videos are detected from `video`, `videos[]`, and any nested file with a `video/*` content type or an `.mp4`/`.webm`/`.mov`/`.m4v` URL. They are streamed to `public/outputs/videos/`. If a model returns no output of its media type, the endpoint responds 502 with "The model returned no image outputs" or "…no video outputs".
+
 ### Get Generated Images API
 
 **GET** `/api/getGeneratedImages`
 
-This endpoint returns a list of generated images from the `outputs` directory.
+Returns `{ "images": [filename] }` for the generated images in `public/outputs/`.
+
+### Get Generated Videos API
+
+**GET** `/api/getGeneratedVideos`
+
+Returns `{ "videos": [filename] }` for the generated videos in `public/outputs/videos/` (an empty list until the first video is saved). Files are served at `/outputs/videos/<filename>`.
 
 ### Upload APIs
 
@@ -197,11 +232,11 @@ Body: `{ "filename": "generated-image-...png" }`. Re-hosts an existing file from
 
 **GET** `/api/models`
 
-Lists stored image models. Query parameters: `category`, `q` (title or endpoint ID), `selected=1`, `page` (default 1), `pageSize` (default 60, max 100). The response includes `items`, `total`, `hasMore`, and `categories` with counts.
+Lists stored image and video models. Query parameters: `media` (`image` or `video`), `category`, `q` (title or endpoint ID), `selected=1`, `page` (default 1), `pageSize` (default 60, max 100). The response includes `items` (each with `mediaType`), `total`, `hasMore`, `categories` with counts (scoped to `media` when given), and `mediaCounts` (`{ image, video }`).
 
 **POST** `/api/models/refresh`
 
-Imports or updates the image catalog. Returns `{ status, added, updated, unavailable, total, pages, pricing }`. Returns HTTP 202 with `{ status: "in_progress" }` if a refresh is already running.
+Imports or updates the image and video catalog. Returns `{ status, added, updated, unavailable, total, pages, pricing }`. Returns HTTP 202 with `{ status: "in_progress" }` if a refresh is already running.
 
 **GET** `/api/models/selection`
 

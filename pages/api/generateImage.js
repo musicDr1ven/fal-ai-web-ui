@@ -2,7 +2,12 @@ import * as fal from '@fal-ai/serverless-client';
 import { getDb } from '../../lib/db';
 import { getModelSchema } from '../../lib/modelSchema';
 import { prepareInput, validateInput } from '../../lib/inputValidation';
-import { extractImageOutputs, saveImageOutputs } from '../../lib/outputs';
+import {
+  extractImageOutputs,
+  extractVideoOutputs,
+  saveImageOutputs,
+  saveVideoOutputs,
+} from '../../lib/outputs';
 
 const FAL_KEY = process.env.FAL_KEY;
 
@@ -24,7 +29,7 @@ export default async function handler(req, res) {
   }
 
   const db = getDb();
-  const modelRow = db.prepare('SELECT endpoint_id, unavailable FROM models WHERE endpoint_id = ?').get(model);
+  const modelRow = db.prepare('SELECT endpoint_id, unavailable, media_type FROM models WHERE endpoint_id = ?').get(model);
   if (!modelRow) {
     return res.status(404).json({ error: { type: 'not_found', message: 'Model not found in catalog' } });
   }
@@ -61,6 +66,35 @@ export default async function handler(req, res) {
 
   try {
     const result = await fal.subscribe(model, { input: prepared });
+
+    if (modelRow.media_type === 'video') {
+      const outputs = extractVideoOutputs(result);
+      if (outputs.length === 0) {
+        return res.status(502).json({
+          error: { type: 'provider_error', message: 'The model returned no video outputs' },
+        });
+      }
+
+      const saved = await saveVideoOutputs(outputs, { model });
+      if (saved.videos.length === 0) {
+        return res.status(502).json({
+          error: {
+            type: 'provider_error',
+            message: 'The provider returned videos but none could be saved',
+          },
+          warnings: saved.warnings,
+        });
+      }
+
+      return res.status(200).json({
+        message: 'Video generated and saved!',
+        media: 'video',
+        videoUrl: saved.videos[0].url,
+        videos: saved.videos,
+        warnings: saved.warnings,
+      });
+    }
+
     const outputs = extractImageOutputs(result);
 
     if (outputs.length === 0) {
@@ -82,12 +116,13 @@ export default async function handler(req, res) {
 
     return res.status(200).json({
       message: 'Image generated and saved!',
+      media: 'image',
       imageUrl: saved.images[0].url,
       images: saved.images,
       warnings: saved.warnings,
     });
   } catch (error) {
-    console.error('Error generating image:', error);
+    console.error('Error generating output:', error);
     return res.status(502).json({
       error: {
         type: 'provider_error',

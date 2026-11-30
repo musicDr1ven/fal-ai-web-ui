@@ -2,8 +2,8 @@ import localFont from "next/font/local";
 import "./globals.css";
 
 export const metadata = {
-  title: "fal.ai Image Generator",
-  description: "Generate AI Images with a beautiful interface",
+  title: "fal.ai Generator",
+  description: "Generate AI images and videos with a beautiful interface",
 };
 
 export default function RootLayout({ children }) {

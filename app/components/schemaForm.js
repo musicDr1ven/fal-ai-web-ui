@@ -39,6 +39,26 @@ function enumOptions(document, raw, schema) {
   return null;
 }
 
+// Short description of a schema the form can't render, so hidden fields can be
+// reported by type (e.g. "array of objects") and prioritized for support later.
+function describeSchema(document, raw, resolved) {
+  const branches = [...(raw?.anyOf || []), ...(raw?.oneOf || [])]
+    .map((branch) => resolveRef(document, branch))
+    .filter((branch) => normalizedType(branch) !== 'null');
+  if (branches.length > 1) {
+    return `one of: ${branches.map((branch) => describeSchema(document, branch, branch)).join(' | ')}`;
+  }
+  const schema = branches.length === 1 && !normalizedType(resolved) ? branches[0] : resolved;
+  const type = normalizedType(schema);
+  if (type === 'array') {
+    const items = resolveRef(document, schema.items);
+    const itemType = normalizedType(items);
+    return itemType ? `array of ${itemType === 'object' ? 'objects' : `${itemType}s`}` : 'array';
+  }
+  if (type === 'object') return 'nested object';
+  return type || 'untyped value';
+}
+
 function buildField(document, name, raw, resolved, required) {
   const base = {
     name,
@@ -66,7 +86,7 @@ function buildField(document, name, raw, resolved, required) {
   }
 
   if (branches.length > 0 && nonNullBranches.length !== 1) {
-    return { ...base, unsupported: true };
+    return { ...base, unsupported: true, unsupportedKind: describeSchema(document, raw, resolved) };
   }
 
   const type = normalizedType(resolved);
@@ -111,7 +131,7 @@ function buildField(document, name, raw, resolved, required) {
     if (properties.path && properties.scale) {
       return { ...base, type: 'lora' };
     }
-    return { ...base, unsupported: true };
+    return { ...base, unsupported: true, unsupportedKind: describeSchema(document, raw, resolved) };
   }
 
   if (type === 'object') {
@@ -123,22 +143,32 @@ function buildField(document, name, raw, resolved, required) {
     if (children.length > 0 && children.every((child) => !child.unsupported && child.type !== 'object')) {
       return { ...base, type: 'object', children };
     }
-    return { ...base, unsupported: true };
+    return { ...base, unsupported: true, unsupportedKind: describeSchema(document, raw, resolved) };
   }
 
-  return { ...base, unsupported: true };
+  return { ...base, unsupported: true, unsupportedKind: describeSchema(document, raw, resolved) };
 }
 
 export function buildFields(document, inputSchemaName) {
   const schema = document?.components?.schemas?.[inputSchemaName];
   if (!schema || !schema.properties) {
-    return { fields: [], unsupported: true };
+    return { fields: [], hiddenFields: [], blockingFields: [], unsupported: true };
   }
 
   const required = new Set(schema.required || []);
-  const fields = Object.entries(schema.properties).map(([name, raw]) => (
+  const allFields = Object.entries(schema.properties).map(([name, raw]) => (
     buildField(document, name, raw, resolveRef(document, raw), required.has(name))
   ));
+
+  // Only a required field the form can't render forces raw JSON. Optional ones
+  // are left out of the form (and the input) and reported as hidden instead.
+  const describe = (field) => ({ name: field.name, title: field.title, kind: field.unsupportedKind });
+  const blockingFields = allFields.filter((field) => field.unsupported && field.required).map(describe);
+  const unsupported = blockingFields.length > 0;
+  const hiddenFields = unsupported
+    ? []
+    : allFields.filter((field) => field.unsupported).map(describe);
+  const fields = unsupported ? allFields : allFields.filter((field) => !field.unsupported);
 
   const rank = (field) => {
     if (field.name === 'prompt') return 0;
@@ -148,7 +178,7 @@ export function buildFields(document, inputSchemaName) {
   };
   fields.sort((a, b) => rank(a) - rank(b));
 
-  return { fields, unsupported: fields.some((field) => field.unsupported) };
+  return { fields, hiddenFields, blockingFields, unsupported };
 }
 
 export function fieldTypes(fields) {

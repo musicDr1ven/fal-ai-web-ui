@@ -3,12 +3,18 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import { faPlus, faMinus } from '@fortawesome/free-solid-svg-icons';
 import ImageField from './ImageField';
+import ElapsedTime from './ElapsedTime';
 import { buildFields, buildInput, fieldTypes, initialValues, validateValues } from './schemaForm';
+
+const MODE_OPTIONS = [
+  { value: 'image', label: 'Image' },
+  { value: 'video', label: 'Video' },
+];
 
 const PROMPT_FIELD = {
   name: 'prompt',
   title: 'Prompt',
-  description: 'The prompt to generate an image from.',
+  description: 'The prompt to generate from.',
   type: 'string',
   multiline: true,
   required: true,
@@ -26,6 +32,9 @@ function errorMessage(response, body) {
 }
 
 export default function GenerateForm({
+  mode = 'image',
+  active = true,
+  onModeChange,
   selectedModels,
   modelsLoaded = true,
   previewedImage = null,
@@ -34,6 +43,8 @@ export default function GenerateForm({
 }) {
   const [model, setModel] = useState("");
   const [fields, setFields] = useState([]);
+  const [hiddenFields, setHiddenFields] = useState([]);
+  const [blockingFields, setBlockingFields] = useState([]);
   const [values, setValues] = useState({});
   const [schemaLoading, setSchemaLoading] = useState(false);
   const [schemaError, setSchemaError] = useState(null);
@@ -47,6 +58,7 @@ export default function GenerateForm({
   const [error, setError] = useState(null);
   const [notice, setNotice] = useState(null);
   const [advancedOpen, setAdvancedOpen] = useState(false);
+  const [startedAt, setStartedAt] = useState(null);
 
   const valuesRef = useRef(values);
   valuesRef.current = values;
@@ -55,6 +67,8 @@ export default function GenerateForm({
   typesRef.current = fieldTypes(fields);
   const schemaCache = useRef(new Map());
 
+  const isVideo = mode === 'video';
+  const mediaWord = isVideo ? 'video' : 'image';
   const hasModels = selectedModels.length > 0;
   const busy = Object.values(busyFields).some(Boolean);
   const imageInputFailed = Object.values(imageErrors).some(Boolean);
@@ -76,13 +90,13 @@ export default function GenerateForm({
 
   const applySchema = useCallback((schema) => {
     const built = buildFields(schema.document, schema.inputSchemaName);
-    const nextFields = built.unsupported
-      ? built.fields
-      : built.fields;
+    const nextFields = built.fields;
     const types = fieldTypes(nextFields);
     const nextValues = initialValues(nextFields, valuesRef.current, profileRef.current.types);
 
     setFields(nextFields);
+    setHiddenFields(built.hiddenFields || []);
+    setBlockingFields(built.blockingFields || []);
     setValues(nextValues);
     setFieldErrors({});
     setSchemaError(null);
@@ -98,6 +112,8 @@ export default function GenerateForm({
     const loadSchema = async () => {
       if (!model) {
         setFields([]);
+        setHiddenFields([]);
+        setBlockingFields([]);
         setValues({});
         setSchemaError(null);
         setRawMode(false);
@@ -124,6 +140,8 @@ export default function GenerateForm({
       } catch (err) {
         if (!cancelled) {
           setFields([PROMPT_FIELD]);
+          setHiddenFields([]);
+          setBlockingFields([]);
           setValues((current) => ({ prompt: current.prompt || '' }));
           setRawMode(false);
           setSchemaError(err.message);
@@ -180,7 +198,7 @@ export default function GenerateForm({
     setNotice(null);
 
     if (!model) {
-      setError('Select at least one model in the Models tab first.');
+      setError(`Select at least one ${mediaWord} model in the Models tab first.`);
       return;
     }
     if (busy) {
@@ -210,6 +228,7 @@ export default function GenerateForm({
     }
 
     setLoading(true);
+    setStartedAt(Date.now());
     try {
       const response = await fetch('/api/generateImage', {
         method: 'POST',
@@ -232,15 +251,18 @@ export default function GenerateForm({
       if (body.warnings?.length) {
         setNotice(body.warnings.join(' · '));
       }
-      if (body.imageUrl) {
-        if (typeof onGenerated === 'function') onGenerated(body.imageUrl, body.images || []);
+      const url = body.media === 'video' ? body.videoUrl : body.imageUrl;
+      const items = body.media === 'video' ? body.videos : body.images;
+      if (url) {
+        if (typeof onGenerated === 'function') onGenerated(url, items || []);
       } else {
-        throw new Error('The provider returned no image output.');
+        throw new Error(`The provider returned no ${mediaWord} output.`);
       }
     } catch (err) {
       setError(err.message);
     } finally {
       setLoading(false);
+      setStartedAt(null);
     }
   };
 
@@ -431,8 +453,34 @@ export default function GenerateForm({
   const submitDisabled = !hasModels || schemaLoading || loading || busy || imageInputFailed;
 
   return (
-    <div className="col-span-3 bg-gray-100 border-r border-gray-300 overflow-y-auto space-y-6 shadow-lg p-4 h-full">
-      <h2 className="text-2xl font-bold text-gray-800">fal.ai Image Generator</h2>
+    <div
+      className={`col-span-3 bg-gray-100 border-r border-gray-300 overflow-y-auto space-y-6 shadow-lg p-4 h-full ${
+        active ? '' : 'hidden'
+      }`}
+    >
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h2 className="text-2xl font-bold text-gray-800">fal.ai Generator</h2>
+        <div
+          role="radiogroup"
+          aria-label="Media type"
+          className="inline-flex bg-white rounded-lg border border-gray-300 shadow-sm p-0.5"
+        >
+          {MODE_OPTIONS.map((option) => (
+            <button
+              key={option.value}
+              type="button"
+              role="radio"
+              aria-checked={mode === option.value}
+              onClick={() => typeof onModeChange === 'function' && onModeChange(option.value)}
+              className={`px-3 py-1.5 rounded-md text-sm font-medium transition-colors ${
+                mode === option.value ? 'bg-black text-white' : 'text-gray-700 hover:bg-gray-100'
+              }`}
+            >
+              {option.label}
+            </button>
+          ))}
+        </div>
+      </div>
 
       {!modelsLoaded && (
         <p className="text-sm text-gray-600 bg-gray-50 border border-gray-200 rounded-lg p-3">
@@ -441,22 +489,23 @@ export default function GenerateForm({
       )}
       {modelsLoaded && !hasModels && (
         <p className="text-sm text-amber-700 bg-amber-50 border border-amber-200 rounded-lg p-3">
-          No models selected. Open the <strong>Models</strong> tab and check at least one model.
+          No {mediaWord} models selected. Open the <strong>Models</strong> tab, filter by{' '}
+          <strong>{isVideo ? 'Video' : 'Image'}</strong>, and check at least one model.
         </p>
       )}
 
       <div>
-        <label htmlFor="model" className="block text-lg font-medium text-gray-700">
+        <label htmlFor={`model-${mode}`} className="block text-lg font-medium text-gray-700">
           Select Model
         </label>
         <select
-          id="model"
+          id={`model-${mode}`}
           value={model}
           onChange={(event) => setModel(event.target.value)}
           disabled={!hasModels}
           className="mt-2 p-3 w-full border border-gray-300 rounded-lg shadow-sm disabled:bg-gray-200"
         >
-          {!hasModels && <option value="">No models selected</option>}
+          {!hasModels && <option value="">No {mediaWord} models selected</option>}
           {selectedModels.map((item) => (
             <option key={item.endpointId} value={item.endpointId}>
               {item.title || item.endpointId}
@@ -493,14 +542,48 @@ export default function GenerateForm({
         {unsupported && <span className="text-xs text-gray-500">This schema needs raw JSON.</span>}
       </div>
 
+      {unsupported && blockingFields.length > 0 && (
+        <div className="text-xs text-amber-800 bg-amber-50 border border-amber-200 rounded-lg p-3 space-y-1">
+          <p>
+            <span className="font-medium">Raw JSON required:</span> the form can&apos;t render{' '}
+            {blockingFields.length === 1 ? 'this required field' : 'these required fields'} yet.
+          </p>
+          <ul className="list-disc pl-4">
+            {blockingFields.map((field) => (
+              <li key={field.name}>
+                {field.title} <code className="text-[11px] text-amber-700">{field.name}</code>
+                {field.kind && <span className="text-amber-700"> ({field.kind})</span>}
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+
+      {!rawMode && hiddenFields.length > 0 && (
+        <div className="text-xs text-gray-600 bg-white border border-gray-200 rounded-lg p-3 space-y-1">
+          <p>
+            <span className="font-medium">Not shown ({hiddenFields.length}):</span> optional fields whose type the
+            form can&apos;t render yet. They&apos;re left out of the request unless you add them in raw JSON.
+          </p>
+          <ul className="list-disc pl-4">
+            {hiddenFields.map((field) => (
+              <li key={field.name}>
+                {field.title} <code className="text-[11px] text-gray-500">{field.name}</code>
+                {field.kind && <span className="text-gray-500"> ({field.kind})</span>}
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+
       <form onSubmit={generateImage} className="space-y-4">
         {rawMode ? (
           <div>
-            <label htmlFor="rawInput" className="block text-sm font-medium text-gray-700">
+            <label htmlFor={`rawInput-${mode}`} className="block text-sm font-medium text-gray-700">
               Raw input JSON
             </label>
             <textarea
-              id="rawInput"
+              id={`rawInput-${mode}`}
               value={rawText}
               onChange={(event) => setRawText(event.target.value)}
               rows={14}
@@ -536,12 +619,21 @@ export default function GenerateForm({
           disabled={submitDisabled}
           className="w-full py-3 px-6 bg-black text-white rounded-lg shadow-md hover:bg-gray-700 disabled:bg-gray-400 disabled:cursor-not-allowed"
         >
-          {loading ? 'Generating…' : 'Try this prompt →'}
+          {loading ? 'Generating…' : `Generate ${mediaWord} →`}
         </button>
 
         {busy && <p className="text-sm text-gray-600">Preparing image input…</p>}
         {imageInputFailed && <p className="text-sm text-red-600">Resolve the image input error before generating.</p>}
-        {loading && <p className="text-lg text-gray-700">Generating image...</p>}
+        {loading && (
+          <div className="text-gray-700">
+            <p className="text-lg">
+              Generating {mediaWord}… <ElapsedTime since={startedAt} />
+            </p>
+            {isVideo && (
+              <p className="text-xs text-gray-500">Video runs can take several minutes. Keep this page open.</p>
+            )}
+          </div>
+        )}
         {notice && <p className="text-sm text-amber-700">{notice}</p>}
         {error && <p className="text-sm text-red-600">{error}</p>}
       </form>
