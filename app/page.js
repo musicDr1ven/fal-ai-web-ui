@@ -4,6 +4,7 @@ import GenerateForm from "./components/GenerateForm";
 import ModelsTab from "./components/ModelsTab";
 import MediaView from "./components/MediaView";
 import ElapsedTime from "./components/ElapsedTime";
+import StarRating from "./components/StarRating";
 
 const MODES = ["image", "video"];
 const MEDIA_PATHS = { image: "/outputs", video: "/outputs/videos" };
@@ -26,6 +27,10 @@ export default function Home() {
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [selectedModels, setSelectedModels] = useState([]);
   const [modelsLoaded, setModelsLoaded] = useState(false);
+  // url -> { endpointId, rating } for every saved output.
+  const [ratings, setRatings] = useState({});
+  const [ratingsLoaded, setRatingsLoaded] = useState(false);
+  const [ratingError, setRatingError] = useState(null);
 
   const loadSelectedModels = useCallback(async () => {
     try {
@@ -61,17 +66,66 @@ export default function Home() {
     };
     load("image", "/api/getGeneratedImages", "images");
     load("video", "/api/getGeneratedVideos", "videos");
+
+    const loadRatings = async () => {
+      try {
+        const res = await fetch("/api/ratings");
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error?.message || "Failed to load ratings");
+        // Merge so entries added by a generation finishing first aren't lost.
+        setRatings((current) => ({ ...(data.outputs || {}), ...current }));
+      } catch (error) {
+        console.error("Failed to load ratings:", error);
+      } finally {
+        setRatingsLoaded(true);
+      }
+    };
+    loadRatings();
   }, []);
+
+  const rateOutput = useCallback(async (url, rating) => {
+    const previous = ratings[url];
+    if (!previous || !previous.endpointId) return;
+    setRatingError(null);
+    setRatings((current) => ({ ...current, [url]: { ...current[url], rating } }));
+    try {
+      const res = await fetch("/api/ratings", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ url, rating }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error?.message || "Could not save the rating");
+      const { endpointId, average, count } = data.model || {};
+      setSelectedModels((current) => current.map((item) => (
+        item.endpointId === endpointId
+          ? { ...item, rating: count ? { average, count } : null }
+          : item
+      )));
+    } catch (error) {
+      setRatings((current) => ({ ...current, [url]: previous }));
+      setRatingError(error.message);
+    }
+  }, [ratings]);
 
   const modelsByMode = useMemo(() => ({
     image: selectedModels.filter((item) => item.mediaType !== "video"),
     video: selectedModels.filter((item) => item.mediaType === "video"),
   }), [selectedModels]);
 
-  const handleGenerated = useCallback((media, url, items = []) => {
-    const names = (items.length > 0 ? items : [{ url }])
-      .map((item) => String(item.url || item).split("/").pop())
+  const handleGenerated = useCallback((media, url, items = [], endpointId = null) => {
+    const urls = (items.length > 0 ? items : [{ url }])
+      .map((item) => String(item.url || item))
       .filter(Boolean);
+    const names = urls.map((item) => item.split("/").pop());
+    // The server recorded these outputs against the model, so they're ratable right away.
+    setRatings((current) => {
+      const next = { ...current };
+      for (const item of urls) {
+        if (!next[item]) next[item] = { endpointId, rating: null };
+      }
+      return next;
+    });
     setPreview((current) => ({ ...current, [media]: url }));
     setHistory((current) => ({
       ...current,
@@ -80,8 +134,8 @@ export default function Home() {
   }, []);
 
   const generatedHandlers = useMemo(() => ({
-    image: (url, items) => handleGenerated("image", url, items),
-    video: (url, items) => handleGenerated("video", url, items),
+    image: (url, items, endpointId) => handleGenerated("image", url, items, endpointId),
+    video: (url, items, endpointId) => handleGenerated("video", url, items, endpointId),
   }), [handleGenerated]);
 
   const loadingHandlers = useMemo(() => {
@@ -96,6 +150,12 @@ export default function Home() {
 
   const currentPreview = preview[mode];
   const currentLoading = Boolean(loadingSince[mode]);
+  const currentRating = currentPreview ? ratings[currentPreview] : undefined;
+  const ratable = Boolean(currentRating && currentRating.endpointId);
+
+  useEffect(() => {
+    setRatingError(null);
+  }, [currentPreview]);
   const mediaLabel = mode === "video" ? "Video" : "Image";
 
   return (
@@ -149,7 +209,20 @@ export default function Home() {
             />
           ))}
 
-          <div className="col-span-7 flex items-center justify-center p-4 bg-white shadow-lg overflow-hidden">
+          <div className="col-span-7 flex flex-col p-4 bg-white shadow-lg overflow-hidden">
+            {!currentLoading && currentPreview && (
+              <div className="shrink-0 flex justify-center pb-3 mb-3 border-b border-gray-200">
+                <StarRating
+                  key={currentPreview}
+                  value={currentRating?.rating ?? null}
+                  onChange={(rating) => rateOutput(currentPreview, rating)}
+                  disabled={!ratable}
+                  disabledNote={ratingsLoaded ? "Model unknown for this output, so it can't be rated" : "Loading rating…"}
+                  error={ratingError}
+                />
+              </div>
+            )}
+            <div className="flex-1 min-h-0 flex items-center justify-center">
             {currentLoading ? (
               <div className="text-center">
                 <div className="animate-spin rounded-full h-16 w-16 border-t-4 border-b-4 border-gray-500 mx-auto"></div>
@@ -173,6 +246,7 @@ export default function Home() {
             ) : (
               <p className="text-gray-600">No {mediaLabel.toLowerCase()} generated yet</p>
             )}
+            </div>
           </div>
 
           <div className="col-span-2 bg-gray-100 border-l border-gray-300 overflow-auto shadow-lg p-4">

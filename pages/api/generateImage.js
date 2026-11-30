@@ -8,6 +8,7 @@ import {
   saveImageOutputs,
   saveVideoOutputs,
 } from '../../lib/outputs';
+import { recordOutputs } from '../../lib/outputRatings';
 
 const FAL_KEY = process.env.FAL_KEY;
 
@@ -86,6 +87,8 @@ export default async function handler(req, res) {
         });
       }
 
+      recordOutputs(db, saved.videos.map((video) => video.url), model);
+
       return res.status(200).json({
         message: 'Video generated and saved!',
         media: 'video',
@@ -113,6 +116,8 @@ export default async function handler(req, res) {
         warnings: saved.warnings,
       });
     }
+
+    recordOutputs(db, saved.images.map((image) => image.url), model);
 
     return res.status(200).json({
       message: 'Image generated and saved!',

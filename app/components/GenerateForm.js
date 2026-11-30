@@ -1,10 +1,24 @@
 "use client";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import { faPlus, faMinus } from '@fortawesome/free-solid-svg-icons';
 import ImageField from './ImageField';
 import ElapsedTime from './ElapsedTime';
 import { buildFields, buildInput, fieldTypes, initialValues, validateValues } from './schemaForm';
+
+const MIN_STAR_OPTIONS = [0, 1, 2, 3, 4, 5];
+
+// The filter and the drop-down label use the same one-decimal value, so a model
+// shown as "★4.0" always passes a 4-star minimum.
+function displayedAverage(item) {
+  return item.rating ? Math.round(item.rating.average * 10) / 10 : null;
+}
+
+function modelLabel(item) {
+  const title = item.title || item.endpointId;
+  const average = displayedAverage(item);
+  return average === null ? title : `${title}  ★${average.toFixed(1)} (${item.rating.count})`;
+}
 
 const MODE_OPTIONS = [
   { value: 'image', label: 'Image' },
@@ -42,6 +56,7 @@ export default function GenerateForm({
   onLoadingChange,
 }) {
   const [model, setModel] = useState("");
+  const [minStars, setMinStars] = useState(0);
   const [fields, setFields] = useState([]);
   const [hiddenFields, setHiddenFields] = useState([]);
   const [blockingFields, setBlockingFields] = useState([]);
@@ -70,19 +85,28 @@ export default function GenerateForm({
   const isVideo = mode === 'video';
   const mediaWord = isVideo ? 'video' : 'image';
   const hasModels = selectedModels.length > 0;
+  const visibleModels = useMemo(() => (
+    minStars === 0
+      ? selectedModels
+      : selectedModels.filter((item) => {
+        const average = displayedAverage(item);
+        return average !== null && average >= minStars;
+      })
+  ), [selectedModels, minStars]);
+  const hasVisibleModels = visibleModels.length > 0;
   const busy = Object.values(busyFields).some(Boolean);
   const imageInputFailed = Object.values(imageErrors).some(Boolean);
   const unsupported = fields.some((field) => field.unsupported);
 
   useEffect(() => {
-    if (selectedModels.length === 0) {
+    if (visibleModels.length === 0) {
       setModel("");
       return;
     }
-    if (!selectedModels.some((item) => item.endpointId === model)) {
-      setModel(selectedModels[0].endpointId);
+    if (!visibleModels.some((item) => item.endpointId === model)) {
+      setModel(visibleModels[0].endpointId);
     }
-  }, [selectedModels, model]);
+  }, [visibleModels, model]);
 
   useEffect(() => {
     if (typeof onLoadingChange === 'function') onLoadingChange(loading);
@@ -254,7 +278,7 @@ export default function GenerateForm({
       const url = body.media === 'video' ? body.videoUrl : body.imageUrl;
       const items = body.media === 'video' ? body.videos : body.images;
       if (url) {
-        if (typeof onGenerated === 'function') onGenerated(url, items || []);
+        if (typeof onGenerated === 'function') onGenerated(url, items || [], model);
       } else {
         throw new Error(`The provider returned no ${mediaWord} output.`);
       }
@@ -450,7 +474,7 @@ export default function GenerateForm({
     !(field.required || field.name === 'prompt' || field.isImage)
   ));
 
-  const submitDisabled = !hasModels || schemaLoading || loading || busy || imageInputFailed;
+  const submitDisabled = !hasVisibleModels || schemaLoading || loading || busy || imageInputFailed;
 
   return (
     <div
@@ -494,6 +518,32 @@ export default function GenerateForm({
         </p>
       )}
 
+      {hasModels && (
+        <div className="flex items-center justify-between gap-2">
+          <label htmlFor={`minStars-${mode}`} className="text-sm font-medium text-gray-700">
+            Minimum stars
+          </label>
+          <select
+            id={`minStars-${mode}`}
+            value={minStars}
+            onChange={(event) => setMinStars(Number(event.target.value))}
+            className="p-1.5 text-sm border border-gray-300 rounded-lg shadow-sm bg-white"
+          >
+            {MIN_STAR_OPTIONS.map((value) => (
+              <option key={value} value={value}>
+                {value === 0 ? 'Any' : `${'★'.repeat(value)} ${value}+`}
+              </option>
+            ))}
+          </select>
+        </div>
+      )}
+
+      {hasModels && !hasVisibleModels && (
+        <p className="text-sm text-amber-700 bg-amber-50 border border-amber-200 rounded-lg p-3">
+          No selected {mediaWord} models have {minStars}★ or more. Lower the minimum or rate more outputs.
+        </p>
+      )}
+
       <div>
         <label htmlFor={`model-${mode}`} className="block text-lg font-medium text-gray-700">
           Select Model
@@ -502,13 +552,14 @@ export default function GenerateForm({
           id={`model-${mode}`}
           value={model}
           onChange={(event) => setModel(event.target.value)}
-          disabled={!hasModels}
+          disabled={!hasVisibleModels}
           className="mt-2 p-3 w-full border border-gray-300 rounded-lg shadow-sm disabled:bg-gray-200"
         >
           {!hasModels && <option value="">No {mediaWord} models selected</option>}
-          {selectedModels.map((item) => (
+          {hasModels && !hasVisibleModels && <option value="">No models with {minStars}★ or more</option>}
+          {visibleModels.map((item) => (
             <option key={item.endpointId} value={item.endpointId}>
-              {item.title || item.endpointId}
+              {modelLabel(item)}
             </option>
           ))}
         </select>

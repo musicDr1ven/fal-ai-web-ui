@@ -16,10 +16,12 @@ A versatile and extendable web UI for FAL-AI, designed to seamlessly integrate w
    - [Model Selection](#model-selection)
    - [LoRA Integration](#lora-integration)
    - [Image and Video History](#image-and-video-history)
+   - [Rating Outputs](#rating-outputs)
 5. [API Endpoints](#api-endpoints)
    - [Generate Image API](#generate-image-api)
    - [Get Generated Images API](#get-generated-images-api)
    - [Get Generated Videos API](#get-generated-videos-api)
+   - [Ratings APIs](#ratings-apis)
 6. [Learn More](#learn-more)
 7. [Deploy on Vercel](#deploy-on-vercel)
 8. [Additional Notes](#additional-notes)
@@ -112,6 +114,8 @@ The Generate tab's model drop-down is built from the models you select in the **
 
 If no model is selected for the active mode, generation is disabled until you pick one. No video models are selected by default.
 
+Above the drop-down, **Minimum stars** (Any, or 1★–5★) narrows the list to models whose average rating is at least that many stars (see [Rating Outputs](#rating-outputs)). Unrated models are hidden while a minimum is set. Image and Video modes each keep their own minimum. Rated models show their average and rating count in the drop-down, for example `Stable Diffusion XL ★4.0 (1)`, and the filter uses that one-decimal value. If no selected model meets the minimum, the form says so and generation is disabled until you lower it.
+
 ### Model Catalog
 
 The **Models** tab browses the local catalog of fal image and video models.
@@ -155,6 +159,12 @@ This project allows you to input a custom LoRA (Low-Rank Adaptation) URL, enabli
 ### Image and Video History
 
 The right sidebar shows the history for the active mode: **Image History** in Image mode and **Video History** in Video mode, newest first. Video entries show a still frame. Clicking an entry loads it back into the main display area. Images are saved in `public/outputs/` and videos in `public/outputs/videos/`.
+
+### Rating Outputs
+
+Five stars at the top of the display panel rate whatever image or video is being previewed, from 1 to 5. Click a star to rate, or click the current rating again to clear it. With the stars focused, the arrow keys, Home/End and Delete work too. Ratings are saved in `data/models.db` and come back whenever you preview that output again.
+
+Each rating counts toward the model that generated the output, and a model's stars are the average of its rated outputs (for example ★4.0 from 3 ratings). New outputs record their model when they're saved. Older outputs are matched to a model by the name in their filename. The few early files without a model name can't be rated, and their stars show "Model unknown".
 
 ## API Endpoints
 
@@ -241,7 +251,7 @@ Imports or updates the image and video catalog. Returns `{ status, added, update
 
 **GET** `/api/models/selection`
 
-Returns the selected, available models used by the Generate drop-down.
+Returns the selected, available models used by the Generate drop-down. Each item includes `rating`: `{ "average": 4.2, "count": 5 }` from its rated outputs, or `null` when none are rated.
 
 **PATCH** `/api/models/{endpointId}/selection`
 
@@ -250,6 +260,28 @@ URL-encode the endpoint ID (for example `fal-ai%2Fflux%2Fdev`). Body: `{ "select
 **GET** `/api/models/{endpointId}/schema`
 
 Returns the cached OpenAPI document plus `inputSchemaName`, `outputSchemaName`, `fetchedAt`, and `stale`. The first request fetches and caches it.
+
+### Ratings APIs
+
+**GET** `/api/ratings`
+
+Returns every saved output's model and rating, plus each rated model's average:
+
+```json
+{
+  "outputs": {
+    "/outputs/generated-image-...-fal-ai-fast-sdxl.jpg": { "endpointId": "fal-ai/fast-sdxl", "rating": 4 },
+    "/outputs/generated-image-1727713557322.jpeg": { "endpointId": null, "rating": null }
+  },
+  "models": { "fal-ai/fast-sdxl": { "average": 4, "count": 1 } }
+}
+```
+
+Before answering, it records any output file that has no entry yet, attributing it to the catalog model named in its filename. An `endpointId` of `null` means the model is unknown, and that output can't be rated.
+
+**PUT** `/api/ratings`
+
+Body: `{ "url": "/outputs/...", "rating": 1-5 }`, or `"rating": null` to clear. Returns `{ "output": { url, endpointId, rating }, "model": { endpointId, average, count } }`. Errors: 400 for a rating that isn't an integer from 1 to 5 (or a URL outside `/outputs/`), 404 for an unknown output, and 409 when the output's model is unknown.
 
 ## Learn More
 

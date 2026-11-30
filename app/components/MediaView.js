@@ -59,7 +59,7 @@ function VideoView({ src, variant, onClick }) {
         className={
           variant === "modal"
             ? "w-auto h-auto max-w-full max-h-[85vh]"
-            : "max-w-full max-h-[calc(100vh-10rem)] border border-gray-300 rounded-lg shadow-lg bg-black"
+            : "max-w-full max-h-[calc(100vh-13rem)] border border-gray-300 rounded-lg shadow-lg bg-black"
         }
       />
       {variant === "preview" && onClick && (
@@ -104,7 +104,7 @@ export default function MediaView({ src, variant = "preview", alt = "", onClick 
     <img
       src={src}
       alt={alt}
-      className="max-w-full max-h-[calc(100vh-8rem)] object-contain border border-gray-300 rounded-lg shadow-lg cursor-pointer"
+      className="max-w-full max-h-[calc(100vh-11rem)] object-contain border border-gray-300 rounded-lg shadow-lg cursor-pointer"
       onClick={onClick}
     />
   );
