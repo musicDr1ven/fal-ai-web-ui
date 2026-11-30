@@ -19,6 +19,15 @@ function formatPrice(model) {
   return `${formatted} / ${unit || "request"}`;
 }
 
+// fal's pricing text is markdown; show it as plain text.
+function plainPricingText(text) {
+  return String(text || "")
+    .replace(/\[([^\]]+)\]\([^)]*\)/g, "$1")
+    .replace(/\*\*|__|`/g, "")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
 export default function ModelsTab({ onSelectionChange }) {
   const [items, setItems] = useState([]);
   const [categories, setCategories] = useState([]);
@@ -141,9 +150,16 @@ export default function ModelsTab({ onSelectionChange }) {
           body: JSON.stringify({ selected: nextSelected }),
         }
       );
+      const data = await response.json().catch(() => ({}));
       if (!response.ok) {
-        const data = await response.json().catch(() => ({}));
         throw new Error(data.message || "Failed to update selection");
+      }
+      // The response carries the price fetched on selection, so show it now
+      // instead of waiting for the next list reload.
+      if (data && data.endpointId === model.endpointId) {
+        setItems((current) => current.map((item) => (
+          item.endpointId === model.endpointId ? { ...item, ...data } : item
+        )));
       }
       if (typeof onSelectionChange === "function") onSelectionChange();
     } catch (err) {
@@ -318,8 +334,23 @@ export default function ModelsTab({ onSelectionChange }) {
                           {model.category || "uncategorized"}
                         </span>
                       </div>
-                      <span className="text-xs text-gray-700">{formatPrice(model)}</span>
+                      <span className="text-xs text-gray-700 text-right">
+                        {formatPrice(model)}
+                        {model.mediaType === "video" && model.price && (
+                          <span className="block text-[10px] text-gray-500">base rate</span>
+                        )}
+                      </span>
                     </div>
+                    {/* Video prices vary by resolution, duration and audio, so the
+                        structured base rate alone understates typical runs. */}
+                    {model.mediaType === "video" && model.pricingText && (
+                      <p
+                        className="text-[11px] text-gray-600 bg-gray-50 border border-gray-200 rounded p-1.5"
+                        title={plainPricingText(model.pricingText)}
+                      >
+                        <span className="line-clamp-3">{plainPricingText(model.pricingText)}</span>
+                      </p>
+                    )}
                   </div>
                 </div>
               ))}

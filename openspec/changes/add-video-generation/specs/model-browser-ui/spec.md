@@ -44,3 +44,21 @@ Each model card SHALL show whether the model generates images or videos.
 #### Scenario: Video model card
 - **WHEN** a video model's card is displayed
 - **THEN** the card shows a Video badge alongside its category and price
+
+### Requirement: Price fetched on selection appears immediately
+When selecting a model fetches its price, the card SHALL show that price as soon as the selection completes, without waiting for the list to reload.
+
+#### Scenario: Select an unpriced model
+- **WHEN** the user checks a model whose card shows an unknown price and the price lookup succeeds
+- **THEN** the card shows the fetched price and unit once the checkbox stops being pending
+
+### Requirement: Video cards show fal's pricing details
+Because video cost depends on resolution, duration, and audio, a video model's card SHALL show fal's pricing description as plain text when the catalog provides one, and SHALL label a structured video price as a base rate.
+
+#### Scenario: Video model with pricing text
+- **WHEN** a video model has a structured price of $0.005 per second and pricing text listing per-resolution rates
+- **THEN** the card shows "$0.005 / seconds" labeled as a base rate, plus the per-resolution pricing text with markdown removed
+
+#### Scenario: Image model card unchanged
+- **WHEN** an image model's card is displayed
+- **THEN** no pricing description or base-rate label is added

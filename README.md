@@ -123,7 +123,8 @@ The **Models** tab browses the local catalog of fal image and video models.
 The catalog lives in a local SQLite file at `data/models.db` (ignored by git). It is created and seeded on first use, and columns added by later versions (such as the media type) are migrated automatically on startup. After upgrading to a version with video support, click **Refresh models** once to import the video models.
 
 - Availability: models removed from fal are marked unavailable rather than deleted, and cannot be selected.
-- Pricing: when `FAL_KEY` is set, structured prices are requested from `https://api.fal.ai/v1/models/pricing` for selected models (on refresh and when a model is newly selected). Unselected models use the catalog's prose text or show "Price unavailable", because fal tightly rate limits the pricing endpoint. The key is never stored in the database.
+- Pricing: when `FAL_KEY` is set, structured prices are requested from `https://api.fal.ai/v1/models/pricing` for selected models (on refresh and when a model is newly selected). Unselected models use the catalog's prose text or show "Price unavailable", because fal tightly rate limits the pricing endpoint. The key is never stored in the database. A price fetched on selection shows on the card right away.
+- Video pricing: a video model's structured price is fal's base rate (for example $0.005 / second), while real cost depends on resolution, duration and audio. Video cards label it "base rate" and also show fal's pricing description (hover for the full text).
 - Refresh is throttled and retries HTTP 429 responses; a partially failed refresh keeps the models it already imported.
 
 ### Model Parameters

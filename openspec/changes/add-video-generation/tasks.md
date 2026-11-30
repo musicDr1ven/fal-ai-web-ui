@@ -46,6 +46,11 @@ The project has no test runner. Each task gives a `node` one-liner or an in-app 
 - [x] 7.2 In `GenerateForm`, show a "Not shown" note listing each hidden field's title, name and type while the generated form is active, and update the README "Model Parameters" section. Verify in the app that Grok Lite image-to-video shows its image field plus a note naming `keyframes` (array of objects), and that a model with no hidden fields shows no note.
 - [x] 7.3 Return the required unsupported fields from `buildFields` as `blockingFields` and show a "Raw JSON required" note listing their title, name and type. Verify in the app that `blackforestlabs/flux-3/keyframes-to-video` opens in raw JSON with a note naming `keyframes` (array of objects).
 
+## 8. Model pricing display
+
+- [x] 8.1 In `ModelsTab`, merge the model returned by the selection PATCH into the card so a price fetched on selection shows immediately. Verify in the app by selecting an unpriced model: the card's price changes from "Price unavailable" to the fetched price without a reload.
+- [x] 8.2 On video cards, show fal's pricing text as plain text (markdown stripped, clamped to three lines with the full text on hover) and label the structured price "base rate". Update the README pricing note. Verify that Pixverse v6 image-to-video shows "$0.005 / seconds", a base-rate label, and its per-resolution rates, and that image cards are unchanged.
+
 ## Workflow follow-up
 
 - Decide whether `public/outputs/videos/` should be git-ignored (see design Open Questions).
