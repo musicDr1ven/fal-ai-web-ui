@@ -37,3 +37,8 @@ next-env.d.ts
 
 # local model catalog (sqlite)
 data/*.db*
+public/outputs/*
+public/outputs/**/*.png
+public/outputs/**/*.jpg
+public/outputs/**/*.jpeg
+public/outputs/**/*.gif
